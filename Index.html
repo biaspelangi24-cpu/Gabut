@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Prank</title>
+<style>
+  :root { --bg: #000; --fg: #fff; --accent: #ffd400; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--fg); overflow: hidden; }
+  body { font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; }
+
+  #start {
+    position: fixed; inset: 0; display: grid; place-items: center;
+    background: var(--bg); z-index: 10; cursor: pointer;
+  }
+  #start button {
+    font: inherit; font-size: clamp(1.25rem, 5vw, 2rem); font-weight: 700;
+    color: #000; background: var(--accent); border: 0; border-radius: 999px;
+    padding: .9em 1.8em; cursor: pointer;
+  }
+  #start button:focus-visible { outline: 3px solid var(--fg); outline-offset: 4px; }
+
+  #stage { position: fixed; inset: 0; display: grid; place-items: center; overflow: hidden; }
+  #foto {
+    width: min(92vw, 78dvh); height: min(92vw, 78dvh);
+    object-fit: contain; display: block;
+    opacity: 0; transform: scale(0) rotate(0deg);
+    will-change: transform, opacity;
+  }
+  #hitung {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    font-size: min(60vw, 60dvh); font-weight: 900; line-height: 1;
+    color: var(--fg); text-shadow: 0 0 .08em #000, 0 0 .3em #000;
+    pointer-events: none; opacity: 0;
+  }
+  #nada { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 5; }
+  .nada {
+    position: absolute; bottom: -12dvh; line-height: 1; opacity: 0;
+    text-shadow: 0 0 .4em rgba(255,212,0,.55); will-change: transform, opacity;
+  }
+  #arena { position: fixed; inset: 0; z-index: 6; overflow: hidden; pointer-events: none; }
+  .kotak { position: absolute; will-change: transform; }
+  .isi { position: relative; width: 100%; height: 100%; overflow: hidden; border: 0; border-radius: 0; background: #111; }
+  .isi > video, .isi > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .isi .label {
+    position: absolute; inset: 0; display: none; place-items: center; text-align: center;
+    font-weight: 900; color: #fff; font-size: clamp(.8rem, 4vw, 1.4rem);
+  }
+  .isi.kosong { background: linear-gradient(135deg, #7b2ff7, #f107a3); }
+  .isi.kosong > video, .isi.kosong > img { display: none; }
+  .isi.kosong .label { display: grid; }
+  .kilat {
+    position: absolute; border-radius: 50%; pointer-events: none; z-index: 15; opacity: 0;
+    background: radial-gradient(circle, #fff 0%, rgba(255,226,120,.85) 30%, rgba(255,160,40,0) 70%);
+  }
+  #akhir {
+    position: fixed; inset: 0; z-index: 50; background: #000; display: none;
+    place-items: center; padding: 8vmin;
+  }
+  #teks {
+    color: #fff; font: 700 clamp(1.6rem, 7vw, 3.2rem)/1.35 "Courier New", ui-monospace, monospace;
+    white-space: pre-wrap; text-align: center;
+  }
+  #teks::after { content: "\258C"; margin-left: .1em; animation: kedip 1s steps(1) infinite; }
+  @keyframes kedip { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { #foto { will-change: auto; } }
+</style>
+</head>
+<body>
+
+<div id="start">
+  <button type="button" id="mulai">Ketuk untuk mulai</button>
+</div>
+
+<div id="stage" aria-live="polite">
+  <img id="foto" alt="">
+  <div id="hitung"></div>
+</div>
+<div id="nada" aria-hidden="true"></div>
+<div id="arena" aria-hidden="true"></div>
+<div id="akhir"><div id="teks"></div></div>
+
+<audio id="suara" preload="auto"></audio>
+
+<script>
+const CONFIG = {
+  foto: "IMG_cc6f90c1-7399-4e36-92a7-afca40889330.jpg",
+  audio: "Agnes_Tachyon_-_LOW_CORTISOL_DANCE_(Full_Song)-320.mp3",
+  durasiMuncul: 900,
+  durasiPutar: 6000,
+  putaran: 2,
+  hitungMulai: 3,
+  jedaHitung: 1000,
+  durasiTari: 1600,
+  nadaMaks: 8,
+  nadaJedaMin: 500,
+  nadaJedaMaks: 1200,
+  mulaiVideoDetik: 10,
+  diamDetik: 15,
+  detikKejar: 29,
+  tahanVideoBesar: 5000,
+  foto2: "1000458449.png",
+  videos: [
+    { src: "Agnes Tachyon - LOW CORTISOL DANCE (Full Song).mp4", suara: false, mulai: 0 },
+    { src: "Explosion Meme Green Screens.mp4", suara: true, mulai: 3, ulang: false }
+  ],
+  teksAkhir: "AKU BOSAN~~!\n TIAP HARI MIKIRIN MASA DEPAN YANG TAK PASTI ITU, CAPEK. MEMBANDINGKAN DIRI DENGAN ORANG LAIN, BERFIKIR NEGATIF, SEBENAR NYA TAU INI SALAH TAPI MASIH AJA TERLINTAS DI PIKIRAN. \uD83D\uDE02",
+  kecepatanKetik: 80,
+  urlKeluar: "about:blank"
+};
+
+const $ = (id = "") => document.getElementById(id);
+const foto = $("foto"), hitung = $("hitung"), suara = $("suara"), start = $("start");
+const tunggu = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+
+const CADANGAN = "data:image/svg+xml;utf8," + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#ffd400"/>' +
+  '<circle cx="200" cy="200" r="150" fill="#000"/><text x="200" y="228" font-size="80" text-anchor="middle" ' +
+  'font-family="sans-serif" font-weight="900" fill="#ffd400">FOTO</text></svg>');
+foto.onerror = () => { foto.onerror = null; foto.src = CADANGAN; };
+foto.src = CONFIG.foto;
+suara.src = CONFIG.audio;
+
+async function layarPenuh() {
+  const el = document.documentElement;
+  try {
+    if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: "hide" });
+    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    else if (el.msRequestFullscreen) el.msRequestFullscreen();
+  } catch (e) {}
+  try { await screen.orientation.lock("portrait"); } catch (e) {}
+}
+
+async function fotoMuncul() {
+  foto.style.opacity = "1";
+  await foto.animate(
+    [
+      { opacity: 0, transform: "scale(0) rotate(0deg)" },
+      { opacity: 1, transform: "scale(.28) rotate(0deg)", offset: .7 },
+      { opacity: 1, transform: "scale(.22) rotate(0deg)" }
+    ],
+    { duration: CONFIG.durasiMuncul, easing: "cubic-bezier(.2,.9,.3,1.3)", fill: "forwards" }
+  ).finished;
+}
+
+async function fotoPutarMembesar() {
+  await foto.animate(
+    [
+      { transform: "scale(.22) rotate(0deg)" },
+      { transform: `scale(1) rotate(${360 * CONFIG.putaran}deg)` }
+    ],
+    { duration: CONFIG.durasiPutar, easing: "cubic-bezier(.35,0,.25,1)", fill: "forwards" }
+  ).finished;
+  foto.style.opacity = "1";
+  foto.style.transform = "scale(1) rotate(0deg)";
+  foto.getAnimations().forEach((a) => a.cancel());
+}
+
+async function hitungMundur() {
+  for (let n = CONFIG.hitungMulai; n >= 1; n--) {
+    hitung.textContent = n;
+    hitung.animate(
+      [
+        { opacity: 0, transform: "scale(1.6)" },
+        { opacity: 1, transform: "scale(1)", offset: .25 },
+        { opacity: 1, transform: "scale(.95)", offset: .8 },
+        { opacity: 0, transform: "scale(.7)" }
+      ],
+      { duration: CONFIG.jedaHitung, easing: "ease-out", fill: "forwards" }
+    );
+    await tunggu(CONFIG.jedaHitung);
+  }
+  hitung.textContent = "";
+}
+
+function menari() {
+  return foto.animate(
+    [
+      { transform: "translateY(0) scale(1) rotate(0deg)" },
+      { transform: "translateY(-5dvh) scale(1.02) rotate(-2deg)", offset: .2 },
+      { transform: "translateY(0) scale(1) rotate(0deg)", offset: .4 },
+      { transform: "translateY(5dvh) scale(.98) rotate(2deg)", offset: .6 },
+      { transform: "translateY(0) scale(1) rotate(0deg)", offset: .8 },
+      { transform: "translateY(-5dvh) scale(1.02) rotate(-2deg)", offset: .9 },
+      { transform: "translateY(0) scale(1) rotate(0deg)" }
+    ],
+    { duration: CONFIG.durasiTari, easing: "ease-in-out", iterations: Infinity }
+  );
+}
+
+async function mainkanAudio() {
+  try { suara.currentTime = 0; await suara.play(); } catch (e) {}
+  mulaiNada();
+}
+
+const wadahNada = $("nada");
+const SIMBOL = ["\u266A", "\u266B", "\u2669", "\u266C"];
+const WARNA = ["#ffffff", "#ffd400", "#ffe98a"];
+let nadaAktif = false;
+
+function acak(min = 0, maks = 1) { return min + Math.random() * (maks - min); }
+
+function nadaMuncul() {
+  const el = document.createElement("span");
+  el.className = "nada";
+  el.textContent = SIMBOL[Math.floor(Math.random() * SIMBOL.length)];
+  el.style.left = acak(5, 92) + "vw";
+  el.style.fontSize = acak(26, 54) + "px";
+  el.style.color = WARNA[Math.floor(Math.random() * WARNA.length)];
+  wadahNada.appendChild(el);
+
+  const naik = acak(70, 105);
+  const goyang = acak(-8, 8);
+  el.animate(
+    [
+      { transform: "translate(0,0) rotate(-12deg)", opacity: 0 },
+      { opacity: .9, offset: .15 },
+      { opacity: .7, offset: .55 },
+      { transform: `translate(${goyang}vw,-${naik}dvh) rotate(12deg)`, opacity: 0 }
+    ],
+    { duration: acak(4200, 6800), easing: "ease-out", fill: "forwards" }
+  ).finished.then(() => el.remove(), () => el.remove());
+}
+
+function putarNada() {
+  if (!nadaAktif) return;
+  if (wadahNada.childElementCount < CONFIG.nadaMaks) nadaMuncul();
+  setTimeout(putarNada, acak(CONFIG.nadaJedaMin, CONFIG.nadaJedaMaks));
+}
+function mulaiNada() { if (nadaAktif) return; nadaAktif = true; putarNada(); }
+function hentikanNada() { nadaAktif = false; }
+suara.addEventListener("ended", hentikanNada);
+
+const arena = $("arena");
+const cacheVideo = [];
+
+function ukuran() {
+  const W = innerWidth, H = innerHeight;
+  return { W, H, u: Math.min(W, H), cx: W / 2, cy: H / 2 };
+}
+
+function ambilVideo(i = 0) {
+  if (cacheVideo[i]) return cacheVideo[i];
+  const cfg = CONFIG.videos[i] || {};
+  const v = document.createElement("video");
+  v.muted = !cfg.suara; v.defaultMuted = !cfg.suara;
+  v.loop = cfg.ulang !== false; v.playsInline = true;
+  v.setAttribute("playsinline", ""); v.preload = "auto";
+  v.dataset.mulai = String(cfg.mulai || 0);
+  v.addEventListener("error", () => { v.dataset.rusak = "1"; if (v.parentElement) v.parentElement.classList.add("kosong"); });
+  if (cfg.src) v.src = cfg.src; else v.dataset.rusak = "1";
+  cacheVideo[i] = v;
+  return v;
+}
+
+function ambilFoto2() {
+  const im = document.createElement("img");
+  im.alt = "";
+  im.onerror = () => { im.onerror = null; im.src = CADANGAN; };
+  im.src = CONFIG.foto2;
+  return im;
+}
+
+function buatKotak(media, label, x, y, w, h, transformAwal) {
+  const kotak = document.createElement("div");
+  kotak.className = "kotak";
+  kotak.style.cssText = `width:${w}px;height:${h}px;left:${x - w / 2}px;top:${y - h / 2}px;` +
+    (transformAwal ? `transform:${transformAwal};` : "");
+  const isi = document.createElement("div");
+  isi.className = "isi";
+  isi.appendChild(media);
+  const lb = document.createElement("div");
+  lb.className = "label"; lb.textContent = label;
+  isi.appendChild(lb);
+  if (media.dataset && media.dataset.rusak) isi.classList.add("kosong");
+  kotak.appendChild(isi);
+  arena.appendChild(kotak);
+  if (media.tagName === "VIDEO") {
+    media.volume = 1;
+    const mulai = Number(media.dataset.mulai);
+    if (mulai) {
+      const atur = () => { try { media.currentTime = mulai; } catch (e) {} };
+      if (media.readyState >= 1) atur(); else media.addEventListener("loadedmetadata", atur, { once: true });
+    }
+    const pr = media.play();
+    if (pr) pr.catch(() => { media.muted = true; media.play().catch(() => {}); });
+  }
+  return { kotak, isi };
+}
+
+async function gerak(el, frames, opsi) {
+  const a = el.animate(frames, Object.assign({ fill: "forwards" }, opsi));
+  await a.finished;
+  try { a.commitStyles(); } catch (e) {}
+  a.cancel();
+}
+
+function kilat(x = 0, y = 0, d = 0) {
+  const el = document.createElement("div");
+  el.className = "kilat";
+  el.style.cssText = `width:${d}px;height:${d}px;left:${x - d / 2}px;top:${y - d / 2}px;`;
+  arena.appendChild(el);
+  el.animate(
+    [{ opacity: 1, transform: "scale(.2)" }, { opacity: .9, transform: "scale(1)", offset: .35 }, { opacity: 0, transform: "scale(1.6)" }],
+    { duration: 420, easing: "ease-out", fill: "forwards" }
+  ).finished.then(() => el.remove(), () => el.remove());
+}
+
+function suave(a = 0, b = 1, x = 0) {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+async function ubahVolume(daftar = [], dari = 0, ke = 0, ms = 0) {
+  const n = 20;
+  for (let i = 1; i <= n; i++) {
+    const nilai = Math.min(1, Math.max(0, dari + (ke - dari) * i / n));
+    daftar.forEach((m) => { try { m.volume = nilai; } catch (e) {} });
+    await tunggu(ms / n);
+  }
+}
+
+async function jedakanLagu() {
+  await ubahVolume([suara], 1, 0, 400);
+  suara.pause();
+}
+
+async function lanjutkanLagu() {
+  suara.volume = 0;
+  try { await suara.play(); } catch (e) {}
+  await ubahVolume([suara], 0, 1, 800);
+}
+
+async function adeganVideo() {
+  await tunggu(Math.max(0, CONFIG.mulaiVideoDetik * 1000 - 500));
+  const { W, H, u, cx, cy } = ukuran();
+  const S1 = 0.40 * u;
+  const k = S1 / foto.offsetWidth;
+  foto.animate(
+    [{ transform: "scale(1) rotate(0deg)" }, { transform: `scale(${k}) rotate(0deg)` }],
+    { duration: 900, easing: "ease-in-out", fill: "forwards" }
+  );
+  await tunggu(500);
+
+  const w1 = 0.26 * u, h1 = w1 * 0.75;
+  const K = 1.5, wB = w1 * K, hB = h1 * K, sk = 1 / K;
+  const R = S1 / 2 + w1 / 2 + 0.02 * u;
+  const p0 = { x: cx + R, y: cy };
+  const dL = Math.min(p0.x, W - wB / 2 - 8) - p0.x;
+  const mulaiX = -(p0.x + wB / 2 + 10);
+  const v1 = buatKotak(ambilVideo(0), "VIDEO", p0.x, p0.y, wB, hB, `translateX(${mulaiX}px)`);
+  await Promise.all([
+    gerak(v1.kotak, [{ transform: `translateX(${mulaiX}px)` }, { transform: `translate(${dL}px,0px)` }],
+      { duration: 1800, easing: "cubic-bezier(.2,.6,.4,1)" }),
+    gerak(v1.isi, [
+      { transform: `translateY(${-0.40 * H}px)`, easing: "ease-in" },
+      { transform: "translateY(0px)", offset: .38, easing: "ease-out" },
+      { transform: `translateY(${-0.14 * H}px)`, offset: .58, easing: "ease-in" },
+      { transform: "translateY(0px)", offset: .74, easing: "ease-out" },
+      { transform: `translateY(${-0.05 * H}px)`, offset: .87, easing: "ease-in" },
+      { transform: "translateY(0px)" }
+    ], { duration: 1800 })
+  ]);
+
+  await tunggu(CONFIG.diamDetik * 1000);
+  await gerak(v1.kotak, [
+    { transform: `translate(${dL}px,0px) scale(1)` },
+    { transform: `translate(0px,0px) scale(${sk})` }
+  ], { duration: 900, easing: "ease-in-out" });
+
+  const T = CONFIG.detikKejar * 1000;
+  const putaran = Math.max(2, Math.round(T / 4000));
+  const total = Math.PI * 2 * putaran + Math.PI * 1.75;
+  const c = Math.SQRT1_2;
+  const s2 = 0.20 * u;
+  const rxLuar = W / 2 + 0.55 * w1;
+  const ryLuar = H / 2 + 0.55 * h1;
+  const ge = 2 * Math.asin(Math.min(0.99, (0.12 * u) / (2 * R)));
+  const gs = 1.4, t0 = 0.78, pe = Math.min(0.3, 1800 / T);
+
+  const lebar = (p) => suave(0, 0.10, p) * (1 - suave(0.68, 0.88, p));
+  const gap = (p) => p <= t0 ? gs : ge + (gs - ge) * (1 - Math.pow((p - t0) / (1 - t0), 3));
+  const titik = (p, sudut) => {
+    const l = lebar(p);
+    return {
+      x: cx + (R + (rxLuar - R) * l) * Math.cos(sudut),
+      y: cy + (R + (ryLuar - R) * l) * Math.sin(sudut)
+    };
+  };
+  const lane = (p) => titik(p, total * p - gap(p));
+
+  const Pend = lane(1);
+  const S = { x: W + s2 * 0.2, y: -s2 * 0.2 };
+  const orbit = [], kejar = [];
+  const N = Math.min(1500, Math.max(150, Math.round(T / 35)));
+  for (let i = 0; i <= N; i++) {
+    const p = i / N;
+    const v = titik(p, total * p);
+    orbit.push({ transform: `translate(${v.x - p0.x}px,${v.y - p0.y}px) scale(${sk})` });
+    let q = lane(p);
+    if (p < pe) {
+      const e = 1 - Math.pow(1 - p / pe, 3);
+      q = { x: S.x + (q.x - S.x) * e, y: S.y + (q.y - S.y) * e };
+    }
+    kejar.push({ transform: `translate(${q.x - Pend.x}px,${q.y - Pend.y}px)` });
+  }
+  const awalF2 = `translate(${S.x - Pend.x}px,${S.y - Pend.y}px)`;
+  const f2 = buatKotak(ambilFoto2(), "FOTO", Pend.x, Pend.y, s2, s2, awalF2);
+
+  const goyang = v1.isi.animate(
+    [{ transform: "rotate(-5deg)" }, { transform: "rotate(5deg)" }],
+    { duration: 220, direction: "alternate", iterations: Infinity, easing: "ease-in-out" }
+  );
+  await Promise.all([
+    gerak(v1.kotak, orbit, { duration: T, easing: "linear" }),
+    gerak(f2.kotak, kejar, { duration: T, easing: "linear" })
+  ]);
+  goyang.cancel();
+
+  const Cv = { x: cx + R * c, y: cy - R * c };
+  const B = {
+    x: Math.min(W - w1 / 2 - 8, Math.max(w1 / 2 + 8, Cv.x + c * 0.32 * u)),
+    y: Math.min(H - h1 / 2 - 8, Cv.y + c * 0.28 * u)
+  };
+  const dC = { x: Cv.x - p0.x, y: Cv.y - p0.y };
+  const dB = { x: B.x - p0.x, y: B.y - p0.y };
+  const Pr = { x: Pend.x + c * 0.03 * u, y: Pend.y + c * 0.03 * u };
+  const dPush = { x: c * 0.07 * u, y: c * 0.07 * u };
+  const dRest = { x: Pr.x - Pend.x, y: Pr.y - Pend.y };
+  kilat((Cv.x + Pend.x) / 2, (Cv.y + Pend.y) / 2, 0.34 * u);
+  await Promise.all([
+    gerak(v1.kotak, [
+      { transform: `translate(${dC.x}px,${dC.y}px) rotate(0deg) scale(${sk})` },
+      { transform: `translate(${dC.x + (dB.x - dC.x) * 0.6}px,${dC.y + (dB.y - dC.y) * 0.6 - 0.05 * u}px) rotate(180deg) scale(${sk})`, offset: .5 },
+      { transform: `translate(${dB.x}px,${dB.y}px) rotate(378deg) scale(${sk})` }
+    ], { duration: 850, easing: "ease-out" }),
+    gerak(v1.isi, [
+      { transform: "scale(1,1)" },
+      { transform: "scale(.78,1.2)", offset: .25 },
+      { transform: "scale(1,1)" }
+    ], { duration: 350 }),
+    gerak(f2.kotak, [
+      { transform: "translate(0px,0px) rotate(0deg)" },
+      { transform: `translate(${dPush.x}px,${dPush.y}px) rotate(5deg)`, offset: .25 },
+      { transform: `translate(${dRest.x}px,${dRest.y}px) rotate(3deg)` }
+    ], { duration: 600, easing: "ease-out" })
+  ]);
+  await tunggu(700);
+
+  const wb = Math.min(0.96 * W, 0.9 * H * 4 / 3);
+  const vid = ambilVideo(1);
+  const vb = buatKotak(vid, "VIDEO", cx, cy, wb, wb * 0.75, "scale(.2)");
+  vb.kotak.style.zIndex = "20";
+  const selesai = vid.dataset.rusak
+    ? tunggu(CONFIG.tahanVideoBesar)
+    : new Promise((res) => {
+        vid.addEventListener("ended", res, { once: true });
+        vid.addEventListener("error", res, { once: true });
+      });
+  hentikanNada();
+  await Promise.all([
+    jedakanLagu(),
+    gerak(vb.kotak, [
+      { transform: "scale(.2) rotate(-6deg)" },
+      { transform: "scale(1.06) rotate(1deg)", offset: .7 },
+      { transform: "scale(1) rotate(0deg)" }
+    ], { duration: 700, easing: "cubic-bezier(.2,.9,.3,1.1)" })
+  ]);
+  const batas = Number.isFinite(vid.duration) ? (vid.duration + 5) * 1000 : 120000;
+  await Promise.race([selesai, tunggu(batas)]);
+
+  await akhiri(!vid.ended);
+}
+
+async function ketik(teks = "") {
+  const el = $("teks");
+  let acc = "";
+  for (const ch of teks) {
+    acc += ch;
+    el.textContent = acc;
+    await tunggu(ch === "\n" ? 450 : CONFIG.kecepatanKetik);
+  }
+}
+
+async function keluar() {
+  try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) {}
+  try { window.close(); } catch (e) {}
+  await tunggu(300);
+  location.replace(CONFIG.urlKeluar);
+}
+
+async function akhiri(pudar = false) {
+  if (pudar) await ubahVolume(cacheVideo, 1, 0, 500);
+  cacheVideo.forEach((v) => { try { v.pause(); } catch (e) {} });
+  arena.innerHTML = "";
+  wadahNada.innerHTML = "";
+  $("stage").style.display = "none";
+  $("akhir").style.display = "grid";
+  await tunggu(500);
+  lanjutkanLagu();
+  await ketik(CONFIG.teksAkhir);
+  await tunggu(2500);
+  await ubahVolume([suara], 1, 0, 800);
+  suara.pause();
+  await keluar();
+}
+
+let berjalan = false;
+async function jalankan() {
+  if (berjalan) return;
+  berjalan = true;
+
+  CONFIG.videos.forEach((cfg, i) => {
+    const v = ambilVideo(i);
+    if (!cfg.suara) return;
+    v.volume = 0;
+    v.play().then(() => { v.pause(); v.currentTime = 0; v.volume = 1; }).catch(() => { v.volume = 1; });
+  });
+
+  try { await suara.play(); suara.pause(); suara.currentTime = 0; } catch (e) {}
+
+  await layarPenuh();
+  start.style.display = "none";
+  await tunggu(400);
+
+  await fotoMuncul();
+  await tunggu(300);
+  await fotoPutarMembesar();
+  const tarian = menari();
+  await tunggu(400);
+  await hitungMundur();
+  tarian.cancel();
+  await mainkanAudio();
+  await adeganVideo();
+}
+
+$("mulai").addEventListener("click", jalankan);
+start.addEventListener("click", jalankan);
+</script>
+</body>
+</html>
